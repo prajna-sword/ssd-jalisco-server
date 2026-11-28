@@ -15,6 +15,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { RefundModule } from './payments/refund.module';
 import { StripeModule } from './stripe/stripe.module';
 import { WeatherModule } from './weather/weather.module';
+import { EarningsModule } from './earnings/earnings.module';
 
 @Module({
   imports: [BookingsModule, EventsModule, RoomsModule, GuestsModule, PaymentsModule,
@@ -39,6 +40,7 @@ import { WeatherModule } from './weather/weather.module';
     NotificationsModule,
     StripeModule,
     ClientsModule,
+    EarningsModule,
   ],
   controllers: [],
   providers: [],
