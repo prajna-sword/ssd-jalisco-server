@@ -160,6 +160,7 @@ export class BookingsService {
     let matchingBooking = await this.bookingRepository.createQueryBuilder('booking')
       .where('booking.booking_uuid = :referenceId', { referenceId })
       .leftJoinAndSelect('booking.bookedRooms', 'bookedRoom')
+      .leftJoinAndSelect('booking.payments', 'payment')
       .leftJoinAndSelect('bookedRoom.room', 'room')
       .getOne();
     if (matchingBooking) {
