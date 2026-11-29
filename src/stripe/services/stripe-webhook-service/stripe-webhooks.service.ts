@@ -204,6 +204,22 @@ export class StripeWebhooksService {
         }
     }
 
+    async handleCheckoutSessionCompleted(event: Stripe.Event, queryRunner: any): Promise<void> {
+
+    }
+
+    async handleCheckoutSessionExpired(event: Stripe.Event, queryRunner: any): Promise<void> {
+
+    }
+
+    async handleCheckoutSessionAsyncSuccess(event: Stripe.Event, queryRunner: any): Promise<void> {
+
+    }
+
+    async handleCheckoutSessionAsyncFailure(event: Stripe.Event, queryRunner: any): Promise<void> {
+
+    }
+
     async handlePaymentIntentCaptureUpdate(event: Stripe.Event, queryRunner: any): Promise<void> {
         const pi = event.data.object as Stripe.PaymentIntent;
         const paymentMethodId =
