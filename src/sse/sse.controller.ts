@@ -17,7 +17,7 @@ export class SseController {
 
     const ticket = crypto.randomUUID();
     this.tickets.set(ticket, {
-      userId: 'req.user.id',
+      userId: 'temp-user',
       tabId,
       expiresAt: Date.now() + 30_000, // 30 seconds
     });

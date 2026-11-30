@@ -1,0 +1,1 @@
+export const TAB_ID_HEADER = 'X-Tab-Id';

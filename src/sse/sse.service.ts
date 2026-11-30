@@ -3,7 +3,7 @@ import { Observable, Subject } from 'rxjs';
 
 @Injectable()
 export class SseService {
-      // Key format: `${userId}:${tabId}` TODO -- redis cache
+    // Key format: `${userId}:${tabId}` TODO -- redis cache
     private connections = new Map<string, Subject<MessageEvent>>();
 
     addConnection(userId: string, tabId: string): Observable<MessageEvent> {

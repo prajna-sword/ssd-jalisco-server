@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Param, Post, Query } from '@nestjs/common';
 import * as bookingPayloadDto from 'src/lodging/bookings/dto/booking-payload.dto';
 import { StripeCheckoutSessionService } from 'src/stripe/services/stripe-checkout-session-service/stripe-checkout-session.service';
 import { StripeConnectService } from 'src/stripe/services/stripe-connect-service/stripe-connect.service';
 import { StripeCustomerService } from 'src/stripe/services/stripe-customer-service/stripe-customer.service';
 import { StripePaymentService } from 'src/stripe/services/stripe-payment-service/stripe-payment.service';
+import { TAB_ID_HEADER } from 'src/util/app-constants';
 
 @Controller('stripe')
 export class StripeApiController {
@@ -25,13 +26,17 @@ export class StripeApiController {
 
     // For manual capture feature
     @Post('/create-payment-qr')
-    async createQrSession(@Body() body: { amount: number; productName: string }) {
-        return this.stripeCheckoutSessionService.createMexicoCheckoutSession(body.amount, body.productName);
+    async createQrSession(
+        @Body() body: { amount: number; productName: string },
+        @Headers(TAB_ID_HEADER) tabId: string) {
+        return this.stripeCheckoutSessionService.createMexicoCheckoutSession(body.amount, body.productName, tabId);
     }
 
     @Post('/create-hold-qr')
-    async createHoldSession(@Body() body: { amount: number; productName: string }) {
-        return this.stripeCheckoutSessionService.createHotelHoldSession(body.amount, body.productName);
+    async createHoldSession(
+        @Body() body: { amount: number; productName: string },
+        @Headers(TAB_ID_HEADER) tabId: string) {
+        return this.stripeCheckoutSessionService.createHotelHoldSession(body.amount, body.productName, tabId);
     }
 
     @Post('/capture/:paymentIntentId')

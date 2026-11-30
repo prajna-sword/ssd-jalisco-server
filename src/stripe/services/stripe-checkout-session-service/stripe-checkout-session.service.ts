@@ -12,7 +12,11 @@ export class StripeCheckoutSessionService {
     }
 
     // Methods for the client manual payment capture feature
-    async createMexicoCheckoutSession(amountInCentavos: number, productName: string) {
+    async createMexicoCheckoutSession(
+        amountInCentavos: number, 
+        productName: string, 
+        tabId: string
+    ) {
         const session = await this.stripe.checkout.sessions.create({
             mode: 'payment',
             line_items: [
@@ -35,6 +39,10 @@ export class StripeCheckoutSessionService {
             },
             success_url: 'https://yourdomain.com{CHECKOUT_SESSION_ID}',
             cancel_url: 'https://yourdomain.com',
+            metadata: {
+                userId: 'temp-user',
+                tabId
+            }
         });
 
         return {
@@ -44,7 +52,11 @@ export class StripeCheckoutSessionService {
     }
 
     // 1. Create a Checkout Session that places a hold on funds
-    async createHotelHoldSession(holdAmountInCentavos: number, productName: string) {
+    async createHotelHoldSession(
+        holdAmountInCentavos: number, 
+        productName: string, 
+        tabId: string
+    ) {
         const session = await this.stripe.checkout.sessions.create({
             mode: 'payment',
             line_items: [
@@ -67,6 +79,10 @@ export class StripeCheckoutSessionService {
             },
             success_url: 'https://yourdomain.com{CHECKOUT_SESSION_ID}',
             cancel_url: 'https://yourdomain.com',
+            metadata: {
+                userId: 'temp-user',
+                tabId
+            }
         });
 
         return {
