@@ -6,6 +6,7 @@ import { BookingsModule } from 'src/lodging/bookings/bookings.module';
 import { GuestsModule } from 'src/lodging/guests/guests.module';
 import { RoomsModule } from 'src/lodging/rooms/rooms.module';
 import { PaymentsModule } from 'src/payments/payments.module';
+import { SseModule } from 'src/sse/sse.module';
 import { StripeWebhookEventEntity } from 'src/stripe/entities/stripe-webhook-event.entity';
 import { StripeApiController } from './controllers/stripe-api-controller/stripe-api-controller.controller';
 import { StripeWebhooksController } from './controllers/stripe-webhooks-controller/stripe-webhooks.controller';
@@ -22,7 +23,8 @@ import { StripeWebhooksService } from './services/stripe-webhook-service/stripe-
     BookingsModule,
     PaymentsModule,
     GuestsModule,
-    ClientsModule
+    ClientsModule,
+    SseModule
   ],
   controllers: [
     StripeWebhooksController,

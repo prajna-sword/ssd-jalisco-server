@@ -27,7 +27,15 @@ export class Payment {
 
   @Column({
     type: 'bigint',
+    name: 'client_page_id',
+    nullable: true
+  })
+  clientPageId: string;
+
+  @Column({
+    type: 'bigint',
     name: 'guest_id',
+    nullable: true
   })
   guestId: string;
 
@@ -67,8 +75,23 @@ export class Payment {
   @Column({
     type: 'text',
     name: 'payment_intent_id',
+    nullable: true
   })
   paymentIntentId: string;
+
+  @Column({
+    type: 'text',
+    name: 'checkout_session_d',
+    nullable: true
+  })
+  checkoutSessionId: string;
+
+  @Column({
+    type: 'text',
+    name: 'setup_intent_id',
+    nullable: true
+  })
+  setupIntentId: string;
 
   @Column({
     type: 'text',

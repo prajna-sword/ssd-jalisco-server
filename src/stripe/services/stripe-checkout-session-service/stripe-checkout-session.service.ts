@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { PaymentTypes } from 'src/payments/dto/payment-constants';
 import Stripe from 'stripe';
 
 @Injectable()
 export class StripeCheckoutSessionService {
     private readonly stripe: Stripe;
+    private readonly APP_BASE_URL = process.env.FRONTEND_URL;
 
     constructor() {
         this.stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -13,9 +15,10 @@ export class StripeCheckoutSessionService {
 
     // Methods for the client manual payment capture feature
     async createMexicoCheckoutSession(
-        amountInCentavos: number, 
-        productName: string, 
-        tabId: string
+        amountInCentavos: number,
+        productName: string,
+        tabId: string,
+        clientPageId: string,
     ) {
         const session = await this.stripe.checkout.sessions.create({
             mode: 'payment',
@@ -37,11 +40,13 @@ export class StripeCheckoutSessionService {
                     expires_after_days: 3, // Optional: 1 to 7 days
                 },
             },
-            success_url: 'https://yourdomain.com{CHECKOUT_SESSION_ID}',
-            cancel_url: 'https://yourdomain.com',
+            success_url: `${this.APP_BASE_URL}/checkout/{CHECKOUT_SESSION_ID}/success`,
+            cancel_url: `${this.APP_BASE_URL}/checkout/cancel`,
             metadata: {
                 userId: 'temp-user',
-                tabId
+                tabId,
+                clientPageId,
+                paymentType: PaymentTypes.INCIDENTAL_CHARGE
             }
         });
 
@@ -53,9 +58,10 @@ export class StripeCheckoutSessionService {
 
     // 1. Create a Checkout Session that places a hold on funds
     async createHotelHoldSession(
-        holdAmountInCentavos: number, 
-        productName: string, 
-        tabId: string
+        holdAmountInCentavos: number,
+        productName: string,
+        tabId: string,
+        clientPageId: string
     ) {
         const session = await this.stripe.checkout.sessions.create({
             mode: 'payment',
@@ -77,11 +83,13 @@ export class StripeCheckoutSessionService {
                     productName,
                 },
             },
-            success_url: 'https://yourdomain.com{CHECKOUT_SESSION_ID}',
-            cancel_url: 'https://yourdomain.com',
+            success_url: `${this.APP_BASE_URL}/checkout/{CHECKOUT_SESSION_ID}/succcess`,
+            cancel_url: `${this.APP_BASE_URL}/checkout/cancel`,
             metadata: {
                 userId: 'temp-user',
-                tabId
+                tabId,
+                clientPageId,
+                paymentType: PaymentTypes.INCIDENTAL_CHARGE
             }
         });
 

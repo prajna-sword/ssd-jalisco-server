@@ -1,18 +1,21 @@
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { Inject, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { Client } from 'src/client/clients/entities/client.entity';
 import { BookingStatus } from 'src/lodging/bookings/dto/booking-constants';
 import { Booking } from 'src/lodging/bookings/entities/booking.entity';
 import { PaymentStatuses, PaymentTypes } from 'src/payments/dto/payment-constants';
 import { Payment } from 'src/payments/entities/payment.entity';
+import { SseService } from 'src/sse/sse.service';
 import { StripeWebhookEventEntity } from 'src/stripe/entities/stripe-webhook-event.entity';
 import { StripeWebhookEvent } from 'src/stripe/models/stripe.constants';
 import Stripe from 'stripe';
-import { DataSource } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 
 @Injectable()
 export class StripeWebhooksService {
     private readonly stripe: Stripe;
     private readonly logger = new Logger(StripeWebhooksService.name);
+    @Inject(SseService)
+    private sseService: SseService;
 
     constructor(private readonly dataSource: DataSource) {
         this.stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -70,8 +73,7 @@ export class StripeWebhooksService {
             // 1. CHECKOUT SESSIONS (QR Code Flows)
             // ==========================================
             case StripeWebhookEvent.CHECKOUT_SESSION_COMPLETED:
-                const completedSession = event.data.object as Stripe.Checkout.Session;
-                console.log(completedSession);
+                await this.handleCheckoutSessionCompleted(event, queryRunner);
                 break;
 
             case StripeWebhookEvent.CHECKOUT_SESSION_EXPIRED:
@@ -205,19 +207,56 @@ export class StripeWebhooksService {
     }
 
     async handleCheckoutSessionCompleted(event: Stripe.Event, queryRunner: any): Promise<void> {
+        const session: Stripe.Checkout.Session = event.data.object as Stripe.Checkout.Session;
 
+        // 1. Check if the payment actually succeeded
+        if (session.payment_status !== 'paid') {
+            // e.g., 'unpaid' (waiting on OXXO/SPEI) or 'no_payment_required'
+            // TOOD -- insert pending record if async methods enabled
+            return;
+        }
+
+        const checkoutSessionId: string = session.id; // "cs_..."
+        const paymentIntentId: string | null =
+            typeof session.payment_intent === 'string'
+                ? session.payment_intent
+                : session.payment_intent?.id ?? null;
+        const amountTotal: number = session.amount_total ?? 0;
+        let amountInPesos: string = (amountTotal / 100) as any;
+        const paymentRepo: Repository<Payment> = queryRunner.manager.getRepository(Payment);
+
+        const userId = session.metadata?.userId;
+        const tabId = session.metadata?.tabId;
+        const clientPageId = session.metadata?.clientPageId;
+        const paymentType = session.metadata?.paymentType;
+
+        await paymentRepo.save({
+            paymentType: paymentType as any,
+            clientPageId: clientPageId as any,
+            intentAmount: amountInPesos,
+            paymentIntentId: paymentIntentId as any,
+            checkoutSessionId: checkoutSessionId as any,
+            paymentStatus: PaymentStatuses.COMPLETE
+        });
+
+        if (userId && tabId) {
+            await this.sseService.sendToTab(userId, tabId, {
+                checkoutSessionId,
+                status: PaymentStatuses.COMPLETE
+            });
+        }
     }
 
     async handleCheckoutSessionExpired(event: Stripe.Event, queryRunner: any): Promise<void> {
-
+        // TODO -- fire a message to the tab that generated the QR code in case it's still open
     }
 
     async handleCheckoutSessionAsyncSuccess(event: Stripe.Event, queryRunner: any): Promise<void> {
-
+        // TODO if async methods enabled
     }
 
     async handleCheckoutSessionAsyncFailure(event: Stripe.Event, queryRunner: any): Promise<void> {
-
+        // TODO if async methods enabled
     }
 
     async handlePaymentIntentCaptureUpdate(event: Stripe.Event, queryRunner: any): Promise<void> {

@@ -27,16 +27,26 @@ export class StripeApiController {
     // For manual capture feature
     @Post('/create-payment-qr')
     async createQrSession(
-        @Body() body: { amount: number; productName: string },
+        @Body() body: { amount: number; productName: string; clientPageId: string; },
         @Headers(TAB_ID_HEADER) tabId: string) {
-        return this.stripeCheckoutSessionService.createMexicoCheckoutSession(body.amount, body.productName, tabId);
+        return this.stripeCheckoutSessionService.createMexicoCheckoutSession(
+            body.amount,
+            body.productName,
+            tabId,
+            body.clientPageId
+        );
     }
 
     @Post('/create-hold-qr')
     async createHoldSession(
-        @Body() body: { amount: number; productName: string },
+        @Body() body: { amount: number; productName: string; clientPageId: string; },
         @Headers(TAB_ID_HEADER) tabId: string) {
-        return this.stripeCheckoutSessionService.createHotelHoldSession(body.amount, body.productName, tabId);
+        return this.stripeCheckoutSessionService.createHotelHoldSession(
+            body.amount, 
+            body.productName, 
+            tabId,
+            body.clientPageId
+        );
     }
 
     @Post('/capture/:paymentIntentId')
