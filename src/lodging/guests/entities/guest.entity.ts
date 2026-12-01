@@ -10,6 +10,7 @@ import {
 
 export interface SavedPaymentMethod {
   id: string;          // e.g., 'pm_1Pxyz...'
+  fingerprint: string;
   type: string;        // e.g., 'card'
   brand?: string;      // e.g., 'visa'
   last4?: string;      // e.g., '4242'

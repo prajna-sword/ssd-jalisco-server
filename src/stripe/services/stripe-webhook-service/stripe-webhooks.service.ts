@@ -2,7 +2,7 @@ import { Inject, Injectable, InternalServerErrorException, Logger } from '@nestj
 import { Client } from 'src/client/clients/entities/client.entity';
 import { BookingStatus } from 'src/lodging/bookings/dto/booking-constants';
 import { Booking } from 'src/lodging/bookings/entities/booking.entity';
-import { Guest } from 'src/lodging/guests/entities/guest.entity';
+import { Guest, SavedPaymentMethod } from 'src/lodging/guests/entities/guest.entity';
 import { PaymentStatuses, PaymentTypes } from 'src/payments/dto/payment-constants';
 import { Payment } from 'src/payments/entities/payment.entity';
 import { SseService } from 'src/sse/sse.service';
@@ -218,31 +218,57 @@ export class StripeWebhooksService {
             return;
         }
 
-        const exists = guest.paymentMethods.some((item) => item.id === pm.id);
-        if (!exists) {
-            const isFirst = guest.paymentMethods.length === 0;
-            let label: string | undefined;
+        // 1. Idempotency check: exact same pm_... ID already processed
+        if (guest.paymentMethods.some((item) => item.id === pm.id)) {
+            return;
+        }
 
-            if (pm.type === 'us_bank_account' && pm.us_bank_account) {
-                label = `${pm.us_bank_account.bank_name} •••• ${pm.us_bank_account.last4}`;
-            } else if (pm.type === 'link' && pm.link?.email) {
-                label = `Link (${pm.link.email})`;
-            }
-            guest.paymentMethods = [
-                ...guest.paymentMethods,
-                {
-                    id: pm.id,
-                    type: pm.type,
-                    brand: pm.card?.brand,
-                    last4: pm.card?.last4,
-                    exp_month: pm.card?.exp_month,
-                    exp_year: pm.card?.exp_year,
-                    label,
-                    is_default: isFirst,
-                },
-            ];
+        const incomingFingerprint = pm.card?.fingerprint;
+
+        // 2. Check if an older pm_... exists for the exact same physical card
+        const existingDuplicate = incomingFingerprint
+            ? guest.paymentMethods.find((item) => item.fingerprint === incomingFingerprint)
+            : undefined;
+
+        let label: string | undefined;
+
+        if (pm.type === 'us_bank_account' && pm.us_bank_account) {
+            label = `${pm.us_bank_account.bank_name} •••• ${pm.us_bank_account.last4}`;
+        } else if (pm.type === 'link' && pm.link?.email) {
+            label = `Link (${pm.link.email})`;
+        }
+
+
+        const newSummary: SavedPaymentMethod = {
+            id: pm.id,
+            fingerprint: incomingFingerprint as any,
+            type: pm.type,
+            brand: pm.card?.brand,
+            last4: pm.card?.last4,
+            exp_month: pm.card?.exp_month,
+            exp_year: pm.card?.exp_year,
+            label,
+            // Inherit default status if replacing an existing card; otherwise default if list is empty
+            is_default: existingDuplicate
+                ? existingDuplicate.is_default
+                : guest.paymentMethods.length === 0,
+        };
+
+        if (existingDuplicate) {
+            // Swap out the old card entry for the new one
+            guest.paymentMethods = guest.paymentMethods.map((item) =>
+                item.id === existingDuplicate.id ? newSummary : item
+            );
+            await guestRepo.save(guest);
+
+            // Detach the old duplicate in Stripe so the customer record stays clean
+            await this.stripe.paymentMethods.detach(existingDuplicate.id);
+        } else {
+            // Brand-new card: append to the array
+            guest.paymentMethods = [...guest.paymentMethods, newSummary];
             await guestRepo.save(guest);
         }
+
     }
 
     async handlePaymentMethodDetached(event: Stripe.Event, queryRunner: any): Promise<void> {
@@ -295,7 +321,7 @@ export class StripeWebhooksService {
             } else if (pm.type === 'link' && pm.link?.email) {
                 label = `Link (${pm.link.email})`;
             }
-            
+
             guest.paymentMethods = guest.paymentMethods.map((item) =>
                 item.id === pm.id
                     ? {
