@@ -42,8 +42,8 @@ export class StripeApiController {
         @Body() body: { amount: number; productName: string; clientPageId: string; },
         @Headers(TAB_ID_HEADER) tabId: string) {
         return this.stripeCheckoutSessionService.createHotelHoldSession(
-            body.amount, 
-            body.productName, 
+            body.amount,
+            body.productName,
             tabId,
             body.clientPageId
         );
@@ -101,5 +101,20 @@ export class StripeApiController {
     @Get('capture/:intentId')
     capturePayment(@Param('intentId') intentId: string) {
         return this.stripePaymentService.captureHold(intentId);
+    }
+
+    @Post('booking-incidental')
+    createIncidentalCharge(@Body() payload: {
+        bookingId: string;
+        amount: number;
+        description: string;
+        idempotencyKey: string;
+    }) {
+        return this.stripePaymentService.createIncidentalCharge(
+            payload.bookingId,
+            payload.amount,
+            payload.description,
+            payload.idempotencyKey
+        );
     }
 }

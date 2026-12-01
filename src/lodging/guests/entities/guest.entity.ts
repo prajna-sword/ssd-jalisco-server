@@ -81,6 +81,13 @@ export class Guest {
   stripeCustId: string;
 
   @Column({
+    type: 'text',
+    name: 'payment_method_id',
+    nullable: true
+  })
+  paymentMethodId: string;
+
+  @Column({
     type: 'boolean',
     name: 'preferred_guest',
     default: false

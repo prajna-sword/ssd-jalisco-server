@@ -1,9 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { ClientsService } from 'src/client/clients/clients.service';
 import { BookingsService } from 'src/lodging/bookings/bookings.service';
 import { BookingStatus } from 'src/lodging/bookings/dto/booking-constants';
 import { BookingPayload } from 'src/lodging/bookings/dto/booking-payload.dto';
 import { Booking } from 'src/lodging/bookings/entities/booking.entity';
+import { Guest } from 'src/lodging/guests/entities/guest.entity';
 import { GuestsService } from 'src/lodging/guests/guests.service';
 import { RoomsService } from 'src/lodging/rooms/rooms.service';
 import { PaymentTypes } from 'src/payments/dto/payment-constants';
@@ -148,4 +149,62 @@ export class StripePaymentService {
         return this.stripe.paymentIntents.cancel(paymentIntentId);
     }
 
+    // New Booking Actions
+    async createIncidentalCharge(
+        bookingId: string,
+        amount: number,
+        description: string,
+        idempotencyKey: string
+    ): Promise<any> {
+        const booking = await this.bookingService.findOne(bookingId);
+        const guest: Guest = booking?.guest as any;
+
+        if (!guest?.stripeCustId || (!guest?.paymentMethodId && !booking?.paymentMethodId)) {
+            throw new InternalServerErrorException('Guest does not have a saved payment method on file.');
+        }
+
+        try {
+            // 2. Create and confirm the PaymentIntent immediately
+            const paymentIntent = await this.stripe.paymentIntents.create(
+                {
+                    amount,
+                    currency: 'mxn', // e.g. 'mxn'
+                    customer: guest?.stripeCustId,
+                    payment_method: guest?.paymentMethodId ?? booking?.paymentMethodId,
+                    off_session: true,
+                    confirm: true,
+                    description: description || `Incidental charge - Booking #${booking?.bookingUuid}`,
+                    metadata: {
+                        bookingId: booking?.bookingUuid as any,
+                        guestId: guest?.guestId,
+                        type: 'incidental',
+                    },
+                },
+                {
+                    idempotencyKey,
+                }
+            );
+
+            const payment = await this.paymentService.createIncidentalCharge(
+                bookingId,
+                booking?.guest.guestId as any,
+                paymentIntent.id,
+                (amount / 100) as any
+            )
+
+            return { ok: true, paymentId: payment.paymentId };
+        } catch (err) {
+            // 4. Handle card declines & 3D Secure authentication challenges cleanly
+            if (err instanceof Stripe.errors.StripeCardError) {
+                return {
+                    ok: false,
+                    code: err.code, // e.g. 'card_declined', 'insufficient_funds', 'authentication_required'
+                    message: err.message,
+                };
+            }
+            throw err;
+        }
+    }
+
+    
 }

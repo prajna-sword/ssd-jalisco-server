@@ -22,7 +22,7 @@ export class PaymentsService {
     return await this.paymentRepository.save(payment);
   }
 
-  async getPaymentDetail(paymentId: string): Promise<Payment|null> {
+  async getPaymentDetail(paymentId: string): Promise<Payment | null> {
     return await this.paymentRepository.findOne({
       where: {
         paymentId
@@ -83,5 +83,23 @@ export class PaymentsService {
     payment.isRefunded = false;
     payment.paymentIntentId = paymentIntentId;
     return await repo.save(payment);
+  }
+
+  async createIncidentalCharge(
+    bookingId: string,
+    guestId: string,
+    paymentIntentId: string,
+    totalAmount: string,
+  ): Promise<Payment> {
+    const payment = new Payment();
+    payment.bookingId = bookingId;
+    payment.guestId = guestId;
+    payment.intentAmount = totalAmount;
+    payment.netClientAmount = totalAmount; // TODO -- handle commission / stripe charge
+    payment.paymentType = PaymentTypes.ROOM_HOLD;
+    payment.paymentStatus = PaymentStatuses.CAPTURED;
+    payment.isRefunded = false;
+    payment.paymentIntentId = paymentIntentId;
+    return await this.paymentRepository.save(payment);
   }
 }
