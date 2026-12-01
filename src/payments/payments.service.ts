@@ -95,8 +95,9 @@ export class PaymentsService {
     payment.bookingId = bookingId;
     payment.guestId = guestId;
     payment.intentAmount = totalAmount;
+    payment.capturedAmount = totalAmount;
     payment.netClientAmount = totalAmount; // TODO -- handle commission / stripe charge
-    payment.paymentType = PaymentTypes.ROOM_HOLD;
+    payment.paymentType = PaymentTypes.INCIDENTAL_CHARGE;
     payment.paymentStatus = PaymentStatuses.CAPTURED;
     payment.isRefunded = false;
     payment.paymentIntentId = paymentIntentId;

@@ -106,15 +106,15 @@ export class StripeApiController {
     @Post('booking-incidental')
     createIncidentalCharge(@Body() payload: {
         bookingId: string;
+        paymentMethodId: string;
         amount: number;
         description: string;
-        idempotencyKey: string;
     }) {
         return this.stripePaymentService.createIncidentalCharge(
             payload.bookingId,
             payload.amount,
             payload.description,
-            payload.idempotencyKey
+            payload.paymentMethodId
         );
     }
 }

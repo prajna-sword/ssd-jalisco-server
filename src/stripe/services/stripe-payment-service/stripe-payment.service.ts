@@ -154,7 +154,7 @@ export class StripePaymentService {
         bookingId: string,
         amount: number,
         description: string,
-        idempotencyKey: string
+        paymentMethodId: string
     ): Promise<any> {
         const booking = await this.bookingService.findOne(bookingId);
         const guest: Guest = booking?.guest as any;
@@ -167,10 +167,10 @@ export class StripePaymentService {
             // 2. Create and confirm the PaymentIntent immediately
             const paymentIntent = await this.stripe.paymentIntents.create(
                 {
-                    amount,
+                    amount: amount * 100,
                     currency: 'mxn', // e.g. 'mxn'
                     customer: guest?.stripeCustId,
-                    payment_method: guest?.paymentMethodId ?? booking?.paymentMethodId,
+                    payment_method: paymentMethodId,
                     off_session: true,
                     confirm: true,
                     description: description || `Incidental charge - Booking #${booking?.bookingUuid}`,
@@ -180,16 +180,16 @@ export class StripePaymentService {
                         type: 'incidental',
                     },
                 },
-                {
-                    idempotencyKey,
-                }
+                // {
+                //     idempotencyKey,
+                // }
             );
 
             const payment = await this.paymentService.createIncidentalCharge(
                 bookingId,
                 booking?.guest.guestId as any,
                 paymentIntent.id,
-                (amount / 100) as any
+                amount as any
             )
 
             return { ok: true, paymentId: payment.paymentId };
