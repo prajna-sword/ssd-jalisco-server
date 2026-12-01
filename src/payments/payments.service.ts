@@ -78,7 +78,7 @@ export class PaymentsService {
     payment.guestId = guestId;
     payment.intentAmount = totalAmount;
     payment.netClientAmount = netClientAmount;
-    payment.paymentType = PaymentTypes.ROOM_HOLD;
+    payment.paymentType = PaymentTypes.BOOKING_CHARGE;
     payment.paymentStatus = PaymentStatuses.PENDING;
     payment.isRefunded = false;
     payment.paymentIntentId = paymentIntentId;

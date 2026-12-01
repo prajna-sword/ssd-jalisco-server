@@ -209,10 +209,10 @@ export class StripeWebhooksService {
             return
         }
 
-        const guestRepo = queryRunner.getRepository(Guest);
+        const guestRepo = queryRunner.manager.getRepository(Guest);
 
         const guest = await guestRepo.findOneBy({
-            stripeCustomerId: pm.customer as string,
+            stripeCustId: pm.customer as string,
         });
         if (!guest) {
             return;
@@ -278,10 +278,10 @@ export class StripeWebhooksService {
             return
         }
 
-        const guestRepo = queryRunner.getRepository(Guest);
+        const guestRepo = queryRunner.manager.getRepository(Guest);
 
         const guest = await guestRepo.findOneBy({
-            stripeCustomerId: previousCustomerId,
+            stripeCustId: previousCustomerId,
         });
         if (!guest) {
             return;
@@ -302,10 +302,10 @@ export class StripeWebhooksService {
         const customerId =
             typeof pm.customer === 'string' ? pm.customer : pm.customer.id;
 
-        const guestRepo = queryRunner.getRepository(Guest);
+        const guestRepo = queryRunner.manager.getRepository(Guest);
 
         const guest = await guestRepo.findOneBy({
-            stripeCustomerId: customerId,
+            stripeCustId: customerId,
         });
         if (!guest) {
             return;
@@ -348,10 +348,10 @@ export class StripeWebhooksService {
         if (!previousAttributes?.invoice_settings) {
             return;
         }
-        const guestRepo = queryRunner.getRepository(Guest);
+        const guestRepo = queryRunner.manager.getRepository(Guest);
 
         const guest = await guestRepo.findOneBy({
-            stripeCustomerId: customer.id,
+            stripeCustId: customer.id,
         });
         if (!guest) {
             return;
