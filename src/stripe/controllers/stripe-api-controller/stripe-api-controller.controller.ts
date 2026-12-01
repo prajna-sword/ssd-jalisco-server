@@ -103,18 +103,20 @@ export class StripeApiController {
         return this.stripePaymentService.captureHold(intentId);
     }
 
-    @Post('booking-incidental')
+    @Post('booking/payment')
     createIncidentalCharge(@Body() payload: {
         bookingId: string;
         paymentMethodId: string;
         amount: number;
         description: string;
+        isHold: boolean;
     }) {
-        return this.stripePaymentService.createIncidentalCharge(
+        return this.stripePaymentService.createBookingPayment(
             payload.bookingId,
             payload.amount,
             payload.description,
-            payload.paymentMethodId
+            payload.paymentMethodId,
+            payload.isHold
         );
     }
 }

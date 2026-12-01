@@ -1,6 +1,7 @@
 export enum PaymentTypes {
     ROOM_HOLD = 'room_hold',
     INCIDENTAL_CHARGE = 'incidental_charge',
+    BOOKING_CHARGE = 'booking_charge'
 }
 
 export enum PaymentStatuses {

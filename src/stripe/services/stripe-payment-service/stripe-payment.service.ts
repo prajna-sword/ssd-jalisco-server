@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ClientsService } from 'src/client/clients/clients.service';
 import { BookingsService } from 'src/lodging/bookings/bookings.service';
 import { BookingStatus } from 'src/lodging/bookings/dto/booking-constants';
@@ -150,18 +150,19 @@ export class StripePaymentService {
     }
 
     // New Booking Actions
-    async createIncidentalCharge(
+    async createBookingPayment(
         bookingId: string,
         amount: number,
         description: string,
-        paymentMethodId: string
+        paymentMethodId: string,
+        isHold: boolean
     ): Promise<any> {
         const booking = await this.bookingService.findOne(bookingId);
         const guest: Guest = booking?.guest as any;
 
-        if (!guest?.stripeCustId || (!guest?.paymentMethodId && !booking?.paymentMethodId)) {
-            throw new InternalServerErrorException('Guest does not have a saved payment method on file.');
-        }
+        // if (!guest?.stripeCustId || (!guest?.paymentMethodId && !booking?.paymentMethodId)) {
+        //     throw new InternalServerErrorException('Guest does not have a saved payment method on file.');
+        // }
 
         try {
             // 2. Create and confirm the PaymentIntent immediately
@@ -171,6 +172,7 @@ export class StripePaymentService {
                     currency: 'mxn', // e.g. 'mxn'
                     customer: guest?.stripeCustId,
                     payment_method: paymentMethodId,
+                    capture_method: isHold ? 'manual' : 'automatic_async',
                     off_session: true,
                     confirm: true,
                     description: description || `Incidental charge - Booking #${booking?.bookingUuid}`,
@@ -185,11 +187,12 @@ export class StripePaymentService {
                 // }
             );
 
-            const payment = await this.paymentService.createIncidentalCharge(
+            const payment = await this.paymentService.createBookingPayment(
                 bookingId,
                 booking?.guest.guestId as any,
                 paymentIntent.id,
-                amount as any
+                amount as any,
+                isHold
             )
 
             return { ok: true, paymentId: payment.paymentId };
@@ -206,5 +209,4 @@ export class StripePaymentService {
         }
     }
 
-    
 }

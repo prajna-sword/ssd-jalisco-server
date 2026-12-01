@@ -85,11 +85,12 @@ export class PaymentsService {
     return await repo.save(payment);
   }
 
-  async createIncidentalCharge(
+  async createBookingPayment(
     bookingId: string,
     guestId: string,
     paymentIntentId: string,
     totalAmount: string,
+    isHold: boolean
   ): Promise<Payment> {
     const payment = new Payment();
     payment.bookingId = bookingId;
@@ -97,8 +98,8 @@ export class PaymentsService {
     payment.intentAmount = totalAmount;
     payment.capturedAmount = totalAmount;
     payment.netClientAmount = totalAmount; // TODO -- handle commission / stripe charge
-    payment.paymentType = PaymentTypes.INCIDENTAL_CHARGE;
-    payment.paymentStatus = PaymentStatuses.CAPTURED;
+    payment.paymentType = isHold ? PaymentTypes.ROOM_HOLD : PaymentTypes.INCIDENTAL_CHARGE;
+    payment.paymentStatus = isHold ? PaymentStatuses.PENDING : PaymentStatuses.CAPTURED;
     payment.isRefunded = false;
     payment.paymentIntentId = paymentIntentId;
     return await this.paymentRepository.save(payment);

@@ -8,6 +8,16 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+export interface SavedPaymentMethod {
+  id: string;          // e.g., 'pm_1Pxyz...'
+  type: string;        // e.g., 'card'
+  brand?: string;      // e.g., 'visa'
+  last4?: string;      // e.g., '4242'
+  exp_month?: number;
+  exp_year?: number;
+  is_default: boolean;
+}
+
 @Entity({ name: 'guests' })
 export class Guest {
   @PrimaryGeneratedColumn({
@@ -81,11 +91,12 @@ export class Guest {
   stripeCustId: string;
 
   @Column({
-    type: 'text',
-    name: 'payment_method_id',
-    nullable: true
+    name: 'payment_methods',
+    type: 'jsonb',
+    nullable: false,
+    default: () => "'[]'",
   })
-  paymentMethodId: string;
+  paymentMethods: SavedPaymentMethod[];
 
   @Column({
     type: 'boolean',

@@ -2,6 +2,7 @@ import { Inject, Injectable, InternalServerErrorException, Logger } from '@nestj
 import { Client } from 'src/client/clients/entities/client.entity';
 import { BookingStatus } from 'src/lodging/bookings/dto/booking-constants';
 import { Booking } from 'src/lodging/bookings/entities/booking.entity';
+import { Guest } from 'src/lodging/guests/entities/guest.entity';
 import { PaymentStatuses, PaymentTypes } from 'src/payments/dto/payment-constants';
 import { Payment } from 'src/payments/entities/payment.entity';
 import { SseService } from 'src/sse/sse.service';
@@ -129,23 +130,19 @@ export class StripeWebhooksService {
             // 4. CUSTOMERS & SAVED PAYMENT METHODS (Cards on File)
             // ==========================================
             case StripeWebhookEvent.PAYMENT_METHOD_ATTACHED:
-                const paymentMethodAttached = event.data.object as Stripe.PaymentMethod;
-                console.log(paymentMethodAttached);
+                await this.handlePaymentMethodAttached(event, queryRunner);
                 break;
 
             case StripeWebhookEvent.PAYMENT_METHOD_DETACHED:
-                const paymentMethodDetached = event.data.object as Stripe.PaymentMethod;
-                console.log(paymentMethodDetached);
+                await this.handlePaymentMethodDetached(event, queryRunner);
                 break;
 
             case StripeWebhookEvent.PAYMENT_METHOD_AUTOMATICALLY_UPDATED:
-                const paymentMethodAutoUpdate = event.data.object as Stripe.PaymentMethod;
-                console.log(paymentMethodAutoUpdate);
+                await this.handlePaymentMethodUpdated(event, queryRunner);
                 break;
 
             case StripeWebhookEvent.CUSTOMER_UPDATED:
-                const customerUpdate = event.data.object as Stripe.Customer;
-                console.log(customerUpdate);
+                await this.handleCustomerUpdated(event, queryRunner);
                 break;
 
             // ==========================================
@@ -204,6 +201,129 @@ export class StripeWebhooksService {
                 console.log(`Unhandled event: ${event.type}`);
                 break;
         }
+    }
+
+    async handlePaymentMethodAttached(event: Stripe.Event, queryRunner: any): Promise<void> {
+        const pm = event.data.object as Stripe.PaymentMethod;
+        if (!pm.customer) {
+            return
+        }
+
+        const guestRepo = queryRunner.getRepository(Guest);
+
+        const guest = await guestRepo.findOneBy({
+            stripeCustomerId: pm.customer as string,
+        });
+        if (!guest) {
+            return;
+        }
+
+        const exists = guest.paymentMethods.some((item) => item.id === pm.id);
+        if (!exists) {
+            const isFirst = guest.paymentMethods.length === 0;
+            guest.paymentMethods = [
+                ...guest.paymentMethods,
+                {
+                    id: pm.id,
+                    type: pm.type,
+                    brand: pm.card?.brand,
+                    last4: pm.card?.last4,
+                    exp_month: pm.card?.exp_month,
+                    exp_year: pm.card?.exp_year,
+                    is_default: isFirst,
+                },
+            ];
+            await guestRepo.save(guest);
+        }
+    }
+
+    async handlePaymentMethodDetached(event: Stripe.Event, queryRunner: any): Promise<void> {
+        const pm = event.data.object as Stripe.PaymentMethod;
+        const previousCustomerId = (event.data.previous_attributes as any)?.customer;
+        if (!previousCustomerId) {
+            return
+        }
+
+        const guestRepo = queryRunner.getRepository(Guest);
+
+        const guest = await guestRepo.findOneBy({
+            stripeCustomerId: previousCustomerId,
+        });
+        if (!guest) {
+            return;
+        }
+
+        guest.paymentMethods = guest.paymentMethods.filter(
+            (item) => item.id !== pm.id
+        );
+        await guestRepo.save(guest);
+    }
+
+    async handlePaymentMethodUpdated(event: Stripe.Event, queryRunner: any): Promise<void> {
+        const pm = event.data.object as Stripe.PaymentMethod;
+        if (!pm.customer) {
+            return;
+        }
+
+        const customerId =
+            typeof pm.customer === 'string' ? pm.customer : pm.customer.id;
+
+        const guestRepo = queryRunner.getRepository(Guest);
+
+        const guest = await guestRepo.findOneBy({
+            stripeCustomerId: customerId,
+        });
+        if (!guest) {
+            return;
+        }
+
+        // Update expiration/last4/brand if the card exists in the array
+        const hasMatch = guest.paymentMethods.some((item) => item.id === pm.id);
+        if (hasMatch) {
+            guest.paymentMethods = guest.paymentMethods.map((item) =>
+                item.id === pm.id
+                    ? {
+                        ...item,
+                        brand: pm.card?.brand ?? item.brand,
+                        last4: pm.card?.last4 ?? item.last4,
+                        exp_month: pm.card?.exp_month ?? item.exp_month,
+                        exp_year: pm.card?.exp_year ?? item.exp_year,
+                    }
+                    : item
+            );
+            await guestRepo.save(guest);
+        }
+    }
+
+    async handleCustomerUpdated(event: Stripe.Event, queryRunner: any): Promise<void> {
+        const customer = event.data.object as Stripe.Customer;
+        const previousAttributes = event.data.previous_attributes as
+            | Partial<Stripe.Customer>
+            | undefined;
+
+        // Only run DB queries if invoice_settings (default payment method) actually changed
+        if (!previousAttributes?.invoice_settings) {
+            return;
+        }
+        const guestRepo = queryRunner.getRepository(Guest);
+
+        const guest = await guestRepo.findOneBy({
+            stripeCustomerId: customer.id,
+        });
+        if (!guest) {
+            return;
+        }
+
+        const defaultPm = customer.invoice_settings?.default_payment_method;
+        const defaultPmId =
+            typeof defaultPm === 'string' ? defaultPm : defaultPm?.id ?? null;
+
+        guest.paymentMethods = guest.paymentMethods.map((item) => ({
+            ...item,
+            is_default: item.id === defaultPmId,
+        }));
+
+        await guestRepo.save(guest);
     }
 
     async handleCheckoutSessionCompleted(event: Stripe.Event, queryRunner: any): Promise<void> {
@@ -289,7 +409,7 @@ export class StripeWebhooksService {
         await paymentRepo.save(payment);
 
         // Handle incidentals differently
-        if (payment.paymentType === PaymentTypes.ROOM_HOLD) {
+        if (payment.paymentType === PaymentTypes.BOOKING_CHARGE) {
             payment.booking.bookingStatus = BookingStatus.CONFIRMED;
             payment.booking.paymentMethodId = paymentMethodId;
             await bookingRepo.save(payment.booking);
@@ -329,7 +449,7 @@ export class StripeWebhooksService {
         await paymentRepo.save(payment);
 
         // 3. If this was the main room hold, ensure Booking is CONFIRMED & card is saved
-        if (payment.type === PaymentTypes.ROOM_HOLD && payment.booking) {
+        if (payment.type === PaymentTypes.BOOKING_CHARGE && payment.booking) {
             let bookingChanged = false;
 
             if (payment.booking.bookingStatus !== BookingStatus.CONFIRMED) {
@@ -373,7 +493,7 @@ export class StripeWebhooksService {
         await paymentRepo.save(payment);
 
         // 2. Update the parent Booking if this was the main room hold
-        if (payment.type === 'ROOM_HOLD' && payment.booking) {
+        if (payment.type === 'BOOKING_CHARGE' && payment.booking) {
             if (pi.cancellation_reason === 'automatic' && wasPreviouslyAuthorized) {
                 // CRITICAL ALERT: Your 5-day cron missed a confirmed hold and it expired at Day 7!
                 payment.booking.bookingStatus = BookingStatus.HOLD_EXPIRED;
@@ -412,7 +532,7 @@ export class StripeWebhooksService {
             payment.failureReason = `${declineCode || 'error'}: ${errorMessage}`;
             await paymentRepo.save(payment);
         } else {
-            // Initial ROOM_HOLD failed -> keep Payment & Booking as PENDING so guest can retry
+            // Initial BOOKING_CHARGE failed -> keep Payment & Booking as PENDING so guest can retry
             payment.failureReason = `${declineCode || 'error'}: ${errorMessage}`;
             await paymentRepo.save(payment);
         }
@@ -455,7 +575,7 @@ export class StripeWebhooksService {
         await paymentRepo.save(payment);
 
         // 3. Only mark the Booking as REFUNDED if the main room charge was 100% refunded
-        if (payment.type === PaymentTypes.ROOM_HOLD && charge.refunded && payment.booking) {
+        if (payment.type === PaymentTypes.BOOKING_CHARGE && charge.refunded && payment.booking) {
             payment.booking.bookingStatus = BookingStatus.CANCELED;
             await bookingRepo.save(payment.booking);
         }
@@ -504,7 +624,7 @@ export class StripeWebhooksService {
             }`;
         await paymentRepo.save(payment);
 
-        // 3. Flag the parent Booking as DISPUTED (applies whether it's ROOM_HOLD or INCIDENTAL)
+        // 3. Flag the parent Booking as DISPUTED (applies whether it's BOOKING_CHARGE or INCIDENTAL)
         if (payment.booking && payment.booking.bookingStatus !== BookingStatus.DISPUTED) {
             payment.booking.bookingStatus = BookingStatus.DISPUTED;
             await bookingRepo.save(payment.booking);
