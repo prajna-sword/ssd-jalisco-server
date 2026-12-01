@@ -15,6 +15,7 @@ export interface SavedPaymentMethod {
   last4?: string;      // e.g., '4242'
   exp_month?: number;
   exp_year?: number;
+  label?: string;
   is_default: boolean;
 }
 

@@ -221,6 +221,13 @@ export class StripeWebhooksService {
         const exists = guest.paymentMethods.some((item) => item.id === pm.id);
         if (!exists) {
             const isFirst = guest.paymentMethods.length === 0;
+            let label: string | undefined;
+
+            if (pm.type === 'us_bank_account' && pm.us_bank_account) {
+                label = `${pm.us_bank_account.bank_name} •••• ${pm.us_bank_account.last4}`;
+            } else if (pm.type === 'link' && pm.link?.email) {
+                label = `Link (${pm.link.email})`;
+            }
             guest.paymentMethods = [
                 ...guest.paymentMethods,
                 {
@@ -230,6 +237,7 @@ export class StripeWebhooksService {
                     last4: pm.card?.last4,
                     exp_month: pm.card?.exp_month,
                     exp_year: pm.card?.exp_year,
+                    label,
                     is_default: isFirst,
                 },
             ];
@@ -280,6 +288,14 @@ export class StripeWebhooksService {
         // Update expiration/last4/brand if the card exists in the array
         const hasMatch = guest.paymentMethods.some((item) => item.id === pm.id);
         if (hasMatch) {
+            let label: string | undefined;
+
+            if (pm.type === 'us_bank_account' && pm.us_bank_account) {
+                label = `${pm.us_bank_account.bank_name} •••• ${pm.us_bank_account.last4}`;
+            } else if (pm.type === 'link' && pm.link?.email) {
+                label = `Link (${pm.link.email})`;
+            }
+            
             guest.paymentMethods = guest.paymentMethods.map((item) =>
                 item.id === pm.id
                     ? {
@@ -288,6 +304,7 @@ export class StripeWebhooksService {
                         last4: pm.card?.last4 ?? item.last4,
                         exp_month: pm.card?.exp_month ?? item.exp_month,
                         exp_year: pm.card?.exp_year ?? item.exp_year,
+                        label
                     }
                     : item
             );
