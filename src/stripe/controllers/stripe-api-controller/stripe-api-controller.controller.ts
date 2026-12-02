@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Inject, Param, Post, Query } from '@nestjs/common';
 import * as bookingPayloadDto from 'src/lodging/bookings/dto/booking-payload.dto';
 import { StripeCheckoutSessionService } from 'src/stripe/services/stripe-checkout-session-service/stripe-checkout-session.service';
 import { StripeConnectService } from 'src/stripe/services/stripe-connect-service/stripe-connect.service';
@@ -113,5 +113,10 @@ export class StripeApiController {
             payload.paymentMethodId,
             payload.isHold
         );
+    }
+
+    @Delete('payment-method/:id')
+    deletePaymentMethod(@Param('id') paymentMethodId: string) {
+        return this.stripePaymentService.detachPaymentMethod(paymentMethodId);
     }
 }

@@ -209,4 +209,9 @@ export class StripePaymentService {
         }
     }
 
+    async detachPaymentMethod(paymentMethodId: string): Promise<any> {
+        // TODO -- prevent delete if only one exists
+        return await this.stripe.paymentMethods.detach(paymentMethodId);
+    }
+
 }
