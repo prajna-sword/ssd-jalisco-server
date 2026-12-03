@@ -498,7 +498,7 @@ export class StripeWebhooksService {
         await paymentRepo.save(payment);
 
         // 3. If this was the main room hold, ensure Booking is CONFIRMED & card is saved
-        if (payment.type === PaymentTypes.BOOKING_CHARGE && payment.booking) {
+        if (payment.paymentType === PaymentTypes.BOOKING_CHARGE && payment.booking) {
             let bookingChanged = false;
 
             if (payment.booking.bookingStatus !== BookingStatus.CONFIRMED) {
@@ -552,7 +552,7 @@ export class StripeWebhooksService {
         await paymentRepo.save(payment);
 
         // 2. Update the parent Booking if this was the main room hold
-        if (payment.type === 'BOOKING_CHARGE' && payment.booking) {
+        if (payment.paymentType === PaymentTypes.BOOKING_CHARGE && payment.booking) {
             if (pi.cancellation_reason === 'automatic' && wasPreviouslyAuthorized) {
                 // CRITICAL ALERT: Your 5-day cron missed a confirmed hold and it expired at Day 7!
                 payment.booking.bookingStatus = BookingStatus.HOLD_EXPIRED;
@@ -576,7 +576,8 @@ export class StripeWebhooksService {
             return {
                 ...room,
                 cancelingParty: cancelingParty as any,
-                canceledQuantity: cancelQuantity && cancelQuantity > 0 ? cancelQuantity : room.roomQuantity
+                canceledQuantity: cancelQuantity && cancelQuantity > 0 ? cancelQuantity : room.roomQuantity,
+                isCanceled: true
             }
         })
 
@@ -608,7 +609,7 @@ export class StripeWebhooksService {
             return;
         }
 
-        if (payment.type === PaymentTypes.INCIDENTAL_CHARGE) {
+        if (payment.paymentType === PaymentTypes.INCIDENTAL_CHARGE) {
             // Off-session incidental failed -> mark FAILED and alert hotel staff / email guest
             payment.paymentStatus = PaymentStatuses.FAILED;
             payment.failureReason = `${declineCode || 'error'}: ${errorMessage}`;
@@ -692,7 +693,7 @@ export class StripeWebhooksService {
         await paymentRepo.save(payment);
 
         // 3. Only mark the Booking as REFUNDED if the main room charge was 100% refunded
-        if (payment.type === PaymentTypes.BOOKING_CHARGE && payment.booking) {
+        if (payment.paymentType === PaymentTypes.BOOKING_CHARGE && payment.booking) {
             if (isRefunded) {
                 payment.booking.bookingStatus = BookingStatus.CANCELED;
                 payment.booking.cancelingParty = cancelingParty;

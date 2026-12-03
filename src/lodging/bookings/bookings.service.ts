@@ -121,6 +121,7 @@ export class BookingsService {
         bookedRoom.bookedWeeklyRate = matchingRoom.weeklyRate;
         bookedRoom.bookedMonthlyRate = matchingRoom.monthlyRate;
         bookedRoom.pricingMode = matchingRoom.pricingMode;
+        bookedRoom.canceledQuantity = 0;
         const savedBookeRoom = await roomRepo.save(bookedRoom);
         savedBookeRoom.room = matchingRoom;
         bookedRooms.push(savedBookeRoom);
