@@ -107,7 +107,7 @@ export class PaymentsService {
     payment.capturedAmount = totalAmount;
     payment.netClientAmount = totalAmount; // TODO -- handle commission / stripe charge
     payment.paymentType = isHold ? PaymentTypes.ROOM_HOLD : PaymentTypes.INCIDENTAL_CHARGE;
-    payment.paymentStatus = isHold ? PaymentStatuses.PENDING : PaymentStatuses.CAPTURED;
+    payment.paymentStatus = PaymentStatuses.PENDING;
     payment.isRefunded = false;
     payment.paymentIntentId = paymentIntentId;
     return await this.paymentRepository.save(payment);

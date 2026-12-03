@@ -27,6 +27,8 @@ export class StripeWebhooksService {
     }
 
     async handleEvent(event: Stripe.Event): Promise<{ received: boolean, duplicate?: boolean }> {
+        console.log(`Handling event: ${event.type}`);
+
         const queryRunner = this.dataSource.createQueryRunner();
         await queryRunner.connect();
         await queryRunner.startTransaction();
@@ -462,6 +464,15 @@ export class StripeWebhooksService {
             payment.booking.bookingStatus = BookingStatus.CONFIRMED;
             payment.booking.paymentMethodId = paymentMethodId;
             await bookingRepo.save(payment.booking);
+        }
+
+        const tabId = pi.metadata.tabId;
+        const userId = pi.metadata.userId;
+        if (userId && tabId) {
+            await this.sseService.sendToTab(userId, tabId, {
+                paymentIntentId: pi.id,
+                status: PaymentStatuses.AUTHORIZED
+            });
         }
     }
 

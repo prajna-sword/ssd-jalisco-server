@@ -205,7 +205,8 @@ export class StripePaymentService {
         amount: number,
         description: string,
         paymentMethodId: string,
-        isHold: boolean
+        isHold: boolean,
+        tabId: string
     ): Promise<any> {
         const booking = await this.bookingService.findOne(bookingId);
         const guest: Guest = booking?.guest as any;
@@ -230,6 +231,8 @@ export class StripePaymentService {
                         bookingId: booking?.bookingUuid as any,
                         guestId: guest?.guestId,
                         type: 'incidental',
+                        tabId,
+                        userId: 'temp-user'
                     },
                 },
                 // {

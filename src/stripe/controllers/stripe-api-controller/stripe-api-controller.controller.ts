@@ -106,7 +106,8 @@ export class StripeApiController {
     }
 
     @Post('booking/payment')
-    createIncidentalCharge(@Body() payload: {
+    createIncidentalCharge(@Headers(TAB_ID_HEADER) tabId: string,
+    @Body() payload: {
         bookingId: string;
         paymentMethodId: string;
         amount: number;
@@ -118,7 +119,8 @@ export class StripeApiController {
             payload.amount,
             payload.description,
             payload.paymentMethodId,
-            payload.isHold
+            payload.isHold,
+            tabId
         );
     }
 
