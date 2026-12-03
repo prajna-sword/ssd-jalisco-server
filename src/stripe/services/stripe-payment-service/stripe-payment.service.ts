@@ -138,22 +138,64 @@ export class StripePaymentService {
     }
 
     // 2. Capture funds at checkout (pass a smaller amount for partial capture)
-    async captureHold(paymentIntentId: string, finalAmountInCentavos?: number): Promise<any> {
+    async captureHold(paymentIntentId: string, tabId: string, finalAmountInCentavos?: number): Promise<any> {
+        const payment = await this.paymentService.findByPaymentIntentId(paymentIntentId);
+
+        if (payment?.paymentType === PaymentTypes.BOOKING_CHARGE) {
+            throw new BadRequestException('Hold can not be manually captured on a bookimg charge.');
+        }
+
+        await this.addPaymentIntentMetadata(
+            paymentIntentId,
+            {
+                tabId,
+                userId: 'temp-user'
+            });
         return this.stripe.paymentIntents.capture(paymentIntentId, {
             ...(finalAmountInCentavos && { amount_to_capture: finalAmountInCentavos }),
         });
     }
 
     // 3. Release the hold completely if there are no incidentals
-    async releaseHold(paymentIntentId: string): Promise<any> {
+    async releaseHold(paymentIntentId: string, tabId: string): Promise<any> {
+        const payment = await this.paymentService.findByPaymentIntentId(paymentIntentId);
+
+        if (payment?.paymentType === PaymentTypes.BOOKING_CHARGE) {
+            throw new BadRequestException('Hold can not be manually released on a bookimg charge.');
+        }
+
+        await this.addPaymentIntentMetadata(
+            paymentIntentId,
+            {
+                tabId,
+                userId: 'temp-user'
+            });
         return this.stripe.paymentIntents.cancel(paymentIntentId);
+    }
+
+    async refundPayment(paymentIntentId: string, tabId: string, finalAmountInCentavos?: number): Promise<any> {
+        const payment = await this.paymentService.findByPaymentIntentId(paymentIntentId);
+
+        // TODO -- feature for refund without cancelation?
+        if (payment?.paymentType === PaymentTypes.BOOKING_CHARGE) {
+            throw new BadRequestException('Booking charge should be refunded by canceling booking.');
+        }
+
+        return await this.stripe.refunds.create({
+            payment_intent: paymentIntentId,
+            reason: 'requested_by_customer',
+            metadata: {
+                cancelingUserId: 'temp-user',
+                cancelingTabId: tabId as any
+            },
+            amount: finalAmountInCentavos
+        });
     }
 
     async addPaymentIntentMetadata(paymentIntentId: string, metadata: any): Promise<any> {
         await this.stripe.paymentIntents.update(paymentIntentId, {
             metadata
         });
-
     }
 
     // New Booking Actions
@@ -245,7 +287,7 @@ export class StripePaymentService {
         if (payment.paymentStatus === PaymentStatuses.AUTHORIZED) {
             // Bookings marked canceled by payment intent canceled webhook
             await this.addPaymentIntentMetadata(paymentIntentId, metadata);
-            const stripeResponse = await this.releaseHold(paymentIntentId);
+            const stripeResponse = await this.stripe.paymentIntents.cancel(paymentIntentId);
             return stripeResponse;
         } else if (payment.paymentStatus === PaymentStatuses.CAPTURED) {
             // full cancels use no amount which refunds the whole remaining amount by default

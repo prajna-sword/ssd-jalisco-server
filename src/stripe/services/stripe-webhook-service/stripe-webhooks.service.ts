@@ -688,7 +688,7 @@ export class StripeWebhooksService {
         const isRefunded: boolean = isFullRefund(amountRefunded, payment);
 
         // 2. Update Payment status & cumulative refunded amount
-        payment.refundedAmount = amountRefunded;
+        payment.refundedAmount = amountRefunded / 100;
         payment.paymentStatus = isRefunded ? PaymentStatuses.REFUNDED : PaymentStatuses.PARTIALLY_REFUNDED;
         await paymentRepo.save(payment);
 

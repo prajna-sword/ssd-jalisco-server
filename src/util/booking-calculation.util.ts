@@ -21,9 +21,9 @@ export enum PricingModes {
 }
 
 export function isFullRefund(refundAmount: number, payment: Payment): boolean {
-    const paymentAmount: number = moneyToNumber(payment.intentAmount);
+    const paymentAmount: number = moneyToNumber(payment.intentAmount) * 100;
     const currentRefundAmount: number = moneyToNumber(payment.refundedAmount ?? '0');
-    return refundAmount < (paymentAmount - currentRefundAmount);
+    return !(refundAmount < (paymentAmount - currentRefundAmount));
 }
 
 export function calcluateBookedRoomSubTotal(

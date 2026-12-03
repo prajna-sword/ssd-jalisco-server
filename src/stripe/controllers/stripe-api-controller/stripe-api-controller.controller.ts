@@ -28,10 +28,10 @@ export class StripeApiController {
     async createQrSession(
         @Body() body: {
             guestId?: string;
-            amount?: number; 
-            productName?: string; 
-            clientPageId: string; 
-            checkoutType: string; 
+            amount?: number;
+            productName?: string;
+            clientPageId: string;
+            checkoutType: string;
         },
         @Headers(TAB_ID_HEADER) tabId: string) {
         return this.stripeCheckoutSessionService.createCheckoutSession(
@@ -46,15 +46,28 @@ export class StripeApiController {
 
     @Post('/capture/:paymentIntentId')
     async captureHold(
+        @Headers(TAB_ID_HEADER) tabId: string,
         @Param('paymentIntentId') paymentIntentId: string,
         @Body() body: { amountToCapture?: number },
     ) {
-        return this.stripePaymentService.captureHold(paymentIntentId, body.amountToCapture);
+        return this.stripePaymentService.captureHold(paymentIntentId, tabId, body.amountToCapture);
     }
 
     @Post('/release/:paymentIntentId')
-    async releaseHold(@Param('paymentIntentId') paymentIntentId: string) {
-        return this.stripePaymentService.releaseHold(paymentIntentId);
+    async releaseHold(
+        @Headers(TAB_ID_HEADER) tabId: string,
+        @Param('paymentIntentId') paymentIntentId: string
+    ) {
+        return this.stripePaymentService.releaseHold(paymentIntentId, tabId);
+    }
+
+    @Post('/refund/:paymentIntentId')
+    async refundPayment(
+        @Headers(TAB_ID_HEADER) tabId: string,
+        @Param('paymentIntentId') paymentIntentId: string,
+        @Body() body: { amountToRefund?: number },
+    ) {
+        return this.stripePaymentService.refundPayment(paymentIntentId, tabId, body.amountToRefund);
     }
 
     // 1. Hotel clicks "Set up Payouts" OR gets redirected to refresh_url
@@ -90,12 +103,6 @@ export class StripeApiController {
     @Get('draft-booking/:bookingId')
     async getDraftBooking(@Param('bookingId') bookingUuid: string) {
         return this.stripePaymentService.getDraftBooking(bookingUuid);
-    }
-
-    // TEST ONLY
-    @Get('capture/:intentId')
-    capturePayment(@Param('intentId') intentId: string) {
-        return this.stripePaymentService.captureHold(intentId);
     }
 
     @Post('booking/payment')
