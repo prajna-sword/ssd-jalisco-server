@@ -1,6 +1,7 @@
 import { Inject, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { Client } from 'src/client/clients/entities/client.entity';
 import { BookingStatus } from 'src/lodging/bookings/dto/booking-constants';
+import { BookedRoom } from 'src/lodging/bookings/entities/booked-room.entity';
 import { Booking } from 'src/lodging/bookings/entities/booking.entity';
 import { Guest, SavedPaymentMethod } from 'src/lodging/guests/entities/guest.entity';
 import { PaymentStatuses, PaymentTypes } from 'src/payments/dto/payment-constants';
@@ -8,6 +9,7 @@ import { Payment } from 'src/payments/entities/payment.entity';
 import { SseService } from 'src/sse/sse.service';
 import { StripeWebhookEventEntity } from 'src/stripe/entities/stripe-webhook-event.entity';
 import { StripeWebhookEvent } from 'src/stripe/models/stripe.constants';
+import { isFullRefund } from 'src/util/booking-calculation.util';
 import Stripe from 'stripe';
 import { DataSource, Repository } from 'typeorm';
 
@@ -115,7 +117,11 @@ export class StripeWebhooksService {
             // 3. CHARGES & REFUNDS (Post-Capture Disputes & Refunds)
             // ==========================================
             case StripeWebhookEvent.CHARGE_REFUNDED:
-                await this.handleChargeRefunded(event, queryRunner);
+                // await this.handleChargeRefunded(event, queryRunner);
+                break;
+
+            case StripeWebhookEvent.REFUND_CREATED:
+                await this.handleRefundCreated(event, queryRunner);
                 break;
 
             case StripeWebhookEvent.CHARGE_DISPUTE_CREATED:
@@ -514,13 +520,23 @@ export class StripeWebhooksService {
     async handlePaymentIntentCancel(event: Stripe.Event, queryRunner: any): Promise<void> {
         const pi = event.data.object as Stripe.PaymentIntent;
 
+        // Use metadata to update bookedRooms & send SSE
+        const bookedRoomId = pi.metadata.bookedRoomId;
+        const cancelQuantity: number = pi.metadata.cancelQuantity as any;
+        const cancelingParty = pi.metadata.cancelingParty;
+        const cancelingUserId = pi.metadata.cancelingUserId;
+        const cancelingTabId = pi.metadata.cancelingTabId;
+
         const paymentRepo = queryRunner.manager.getRepository(Payment);
         const bookingRepo = queryRunner.manager.getRepository(Booking);
+        const bookedRoomRepo: Repository<BookedRoom> = queryRunner.manager.getRepository(BookedRoom);
 
         const payment = await paymentRepo.findOne({
             where: { paymentIntentId: pi.id },
             relations: {
-                booking: true
+                booking: {
+                    bookedRooms: true
+                }
             },
         });
 
@@ -544,11 +560,34 @@ export class StripeWebhooksService {
             } else {
                 // Guest canceled before capture OR abandoned checkout
                 payment.booking.bookingStatus = BookingStatus.CANCELED;
+                payment.booking.cancelingParty = cancelingParty as any;
             }
 
             await bookingRepo.save(payment.booking);
         }
 
+        let bookedRooms: BookedRoom[] = payment.booking.bookedRooms;
+
+        if (bookedRoomId) {
+            bookedRooms = bookedRooms.filter(br => br.bookedRoomId === bookedRoomId);
+        }
+
+        const updatedRooms = bookedRooms.map(room => {
+            return {
+                ...room,
+                cancelingParty: cancelingParty as any,
+                canceledQuantity: cancelQuantity && cancelQuantity > 0 ? cancelQuantity : room.roomQuantity
+            }
+        })
+
+        await bookedRoomRepo.save(updatedRooms);
+
+        if (cancelingUserId && cancelingTabId) {
+            await this.sseService.sendToTab(cancelingUserId, cancelingTabId, {
+                paymentIntentId: pi.id,
+                status: PaymentStatuses.CANCELED
+            });
+        }
     }
 
     async handlePaymentIntentFailure(event: Stripe.Event, queryRunner: any): Promise<void> {
@@ -582,23 +621,57 @@ export class StripeWebhooksService {
     }
 
     async handleChargeRefunded(event: Stripe.Event, queryRunner: any): Promise<void> {
-        const charge = event.data.object as Stripe.Charge;
-        const paymentIntentId =
-            typeof charge.payment_intent === 'string'
-                ? charge.payment_intent
-                : charge.payment_intent?.id;
+        // TODO --  not necessary with current payment methods since refund created has metadata
+        // implement for async payment methods
+    }
+
+    async handleRefundCreated(event: Stripe.Event, queryRunner: any): Promise<void> {
+        const refund = event.data.object as Stripe.Refund;
+
+        const paymentIntentId = refund.payment_intent;    // e.g., "pi_3P9..." (string | Stripe.PaymentIntent | null)
+
+        // 3. Financial Details
+        const amountRefunded = refund.amount;             // Integer in smallest currency unit (e.g., 1000 = $10.00)
+        const currency = refund.currency;                 // 3-letter ISO code, e.g., "usd", "mxn"
+
+        // 4. Status & Failure Info
+        const status = refund.status;                     // "succeeded" | "pending" | "failed" | "canceled" | "requires_action" | null
+        const reason = refund.reason;                     // "duplicate" | "fraudulent" | "requested_by_customer" | null
+        const failureReason = refund.failure_reason;
+
+        // Use metadata to update bookedRooms & send SSE
+        const bookedRoomId = refund.metadata?.bookedRoomId;
+        const cancelQuantity: number = refund.metadata?.cancelQuantity as any;
+        const cancelingParty = refund.metadata?.cancelingParty;
+        const cancelingUserId = refund.metadata?.cancelingUserId;
+        const cancelingTabId = refund.metadata?.cancelingTabId;
 
         if (!paymentIntentId) {
             return;
         }
 
+        if (status !== 'succeeded') {
+            if (cancelingUserId && cancelingTabId) {
+                await this.sseService.sendToTab(cancelingUserId, cancelingTabId, {
+                    refundId: refund.id,
+                    paymentIntentId,
+                    status,
+                    failureReason
+                });
+            }
+            return;
+        }
+
         const paymentRepo = queryRunner.manager.getRepository(Payment);
         const bookingRepo = queryRunner.manager.getRepository(Booking);
+        const bookedRoomRepo: Repository<BookedRoom> = queryRunner.manager.getRepository(BookedRoom);
 
         const payment = await paymentRepo.findOne({
-            where: { paymentIntentId: paymentIntentId },
+            where: { paymentIntentId },
             relations: {
-                booking: true
+                booking: {
+                    bookedRooms: true
+                }
             },
         });
 
@@ -607,20 +680,43 @@ export class StripeWebhooksService {
         }
 
         // 1. Idempotency check: skip if we already processed this exact refunded amount
-        if (payment.amountRefunded === charge.amount_refunded) {
+        if (payment.amountRefunded === amountRefunded) {
             return;
         }
 
+        const isRefunded: boolean = isFullRefund(amountRefunded, payment);
+
         // 2. Update Payment status & cumulative refunded amount
-        payment.refundedAmount = charge.amount_refunded;
-        payment.isRefunded = charge.refunded;
-        payment.paymentStatus = charge.refunded ? PaymentStatuses.REFUNDED : PaymentStatuses.PARTIALLY_REFUNDED;
+        payment.refundedAmount = amountRefunded;
+        payment.paymentStatus = isRefunded ? PaymentStatuses.REFUNDED : PaymentStatuses.PARTIALLY_REFUNDED;
         await paymentRepo.save(payment);
 
         // 3. Only mark the Booking as REFUNDED if the main room charge was 100% refunded
-        if (payment.type === PaymentTypes.BOOKING_CHARGE && charge.refunded && payment.booking) {
-            payment.booking.bookingStatus = BookingStatus.CANCELED;
-            await bookingRepo.save(payment.booking);
+        if (payment.type === PaymentTypes.BOOKING_CHARGE && payment.booking) {
+            if (isRefunded) {
+                payment.booking.bookingStatus = BookingStatus.CANCELED;
+                payment.booking.cancelingParty = cancelingParty;
+                await bookingRepo.save(payment.booking);
+            }
+
+            let bookedRooms: BookedRoom[] = payment.booking.bookedRooms;
+
+            if (bookedRoomId) {
+                bookedRooms = bookedRooms.filter(br => br.bookedRoomId === bookedRoomId);
+            }
+
+            const updatedRooms = bookedRooms.map(room => {
+                const isRoomCanceled = (!cancelQuantity || cancelQuantity === 0)
+                    || room.roomQuantity === (cancelQuantity + room.canceledQuantity)
+                return {
+                    ...room,
+                    cancelingParty: cancelingParty as any,
+                    canceledQuantity: cancelQuantity && cancelQuantity > 0 ? cancelQuantity : room.roomQuantity,
+                    isCanceled: isRoomCanceled
+                }
+            })
+
+            await bookedRoomRepo.save(updatedRooms);
         }
     }
 

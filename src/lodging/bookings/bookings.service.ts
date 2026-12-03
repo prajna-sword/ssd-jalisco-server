@@ -66,6 +66,14 @@ export class BookingsService {
     })
   }
 
+  async findOneBookedRoom(bookedRoomId: string): Promise<BookedRoom | null> {
+    return await this.bookedRoomRepository.findOne({
+      where: {
+        bookedRoomId
+      }
+    })
+  }
+
   async findOverlappingBookings(
     clientPageId: string,
     rangeStart: string,

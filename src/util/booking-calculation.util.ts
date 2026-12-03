@@ -1,6 +1,8 @@
 import { differenceInCalendarDays } from "date-fns";
+import { BookedRoom } from "src/lodging/bookings/entities/booked-room.entity";
 import { Room } from "src/lodging/rooms/entities/room.entity";
 import { GuestCount, RoomSelection } from "src/payments/dto/create-payment.dto";
+import { Payment } from "src/payments/entities/payment.entity";
 
 export interface RateCalcObj {
     checkInDate: Date;
@@ -16,6 +18,27 @@ export interface RateCalcObj {
 export enum PricingModes {
     HYBRID = 'hybrid',
     PRORATED = 'prorated'
+}
+
+export function isFullRefund(refundAmount: number, payment: Payment): boolean {
+    const paymentAmount: number = moneyToNumber(payment.intentAmount);
+    const currentRefundAmount: number = moneyToNumber(payment.refundedAmount ?? '0');
+    return refundAmount < (paymentAmount - currentRefundAmount);
+}
+
+export function calcluateBookedRoomSubTotal(
+    bookedRoom: BookedRoom,
+    roomQuantity?: number
+): number {
+    return calculateRoomTotalV2(
+        new Date(bookedRoom.checkInDate),
+        new Date(bookedRoom.checkOutDate),
+        roomQuantity ?? bookedRoom.roomQuantity,
+        bookedRoom.bookedNightlyRate,
+        bookedRoom.bookedWeeklyRate,
+        bookedRoom.bookedMonthlyRate,
+        bookedRoom.pricingMode
+    );
 }
 
 export function calculateApplicationFeeCentavos(
@@ -131,4 +154,14 @@ function calculateRoomTotalV2(
         }
     }
     return Math.round((total + Number.EPSILON) * 100) / 100;
+}
+
+
+function moneyToNumber(moneyStr: string): number {
+    if (!moneyStr) {
+        return 0;
+    }
+    // Removes everything except digits, hyphens, and decimal points
+    const cleanString = moneyStr.replace(/[^0-9.-]+/g, "");
+    return parseFloat(cleanString);
 }

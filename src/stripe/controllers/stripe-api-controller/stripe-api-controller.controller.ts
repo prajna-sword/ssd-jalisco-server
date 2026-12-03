@@ -119,4 +119,20 @@ export class StripeApiController {
     deletePaymentMethod(@Param('id') paymentMethodId: string) {
         return this.stripePaymentService.detachPaymentMethod(paymentMethodId);
     }
+
+    @Post('booking/cancel')
+    cancelBooking(@Headers(TAB_ID_HEADER) tabId: string, @Body() payload: {
+        canceledByGuest: boolean;
+        paymentIntentId: string;
+        bookedRoomId?: string;
+        cancelQuantity?: number;
+    }) {
+        return this.stripePaymentService.cancelBooking(
+            payload.canceledByGuest,
+            payload.paymentIntentId,
+            payload.bookedRoomId,
+            payload.cancelQuantity,
+            tabId
+        );
+    }
 }

@@ -53,6 +53,9 @@ export class Booking {
   @Column({ type: 'boolean', name: 'is_canceled', default: false })
   isCanceled: boolean;
 
+  @Column({ type: 'text', name: 'canceling_party', nullable: true })
+  cancelingParty: boolean;
+
   @Column({
     type: 'timestamptz',
     name: 'cancellation_timestamp',

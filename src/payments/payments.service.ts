@@ -18,6 +18,14 @@ export class PaymentsService {
     return await this.paymentRepository.findOneBy({ paymentId: id });
   }
 
+  async findByPaymentIntentId(paymentIntentId: string): Promise<Payment | null> {
+    return await this.paymentRepository.findOne({
+      where: {
+        paymentIntentId
+      }
+    })
+  }
+
   async save(payment: Payment): Promise<Payment | null> {
     return await this.paymentRepository.save(payment);
   }

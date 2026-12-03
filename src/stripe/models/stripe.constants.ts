@@ -29,6 +29,8 @@ export enum StripeWebhookEvent {
   CHARGE_DISPUTE_CREATED = 'charge.dispute.created',
   CHARGE_DISPUTE_CLOSED = 'charge.dispute.closed',
 
+  REFUND_CREATED = 'refund.created',
+
   // ==========================================
   // 4. CUSTOMERS & SAVED PAYMENT METHODS (Cards on File)
   // ==========================================

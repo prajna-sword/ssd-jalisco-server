@@ -7,10 +7,10 @@ import { Booking } from 'src/lodging/bookings/entities/booking.entity';
 import { Guest } from 'src/lodging/guests/entities/guest.entity';
 import { GuestsService } from 'src/lodging/guests/guests.service';
 import { RoomsService } from 'src/lodging/rooms/rooms.service';
-import { PaymentTypes } from 'src/payments/dto/payment-constants';
+import { PaymentStatuses, PaymentTypes } from 'src/payments/dto/payment-constants';
 import { PaymentsService } from 'src/payments/payments.service';
 import { StripeCustomerService } from 'src/stripe/services/stripe-customer-service/stripe-customer.service';
-import { calculateApplicationFeeCentavos, calculateBookingTotalV2 } from 'src/util/booking-calculation.util';
+import { calcluateBookedRoomSubTotal, calculateApplicationFeeCentavos, calculateBookingTotalV2 } from 'src/util/booking-calculation.util';
 import Stripe from 'stripe';
 import { DataSource } from 'typeorm';
 
@@ -149,6 +149,13 @@ export class StripePaymentService {
         return this.stripe.paymentIntents.cancel(paymentIntentId);
     }
 
+    async addPaymentIntentMetadata(paymentIntentId: string, metadata: any): Promise<any> {
+        await this.stripe.paymentIntents.update(paymentIntentId, {
+            metadata
+        });
+
+    }
+
     // New Booking Actions
     async createBookingPayment(
         bookingId: string,
@@ -212,6 +219,61 @@ export class StripePaymentService {
     async detachPaymentMethod(paymentMethodId: string): Promise<any> {
         // TODO -- prevent delete if only one exists
         return await this.stripe.paymentMethods.detach(paymentMethodId);
+    }
+
+    // Handle refunds here, booking changes in the webhook
+    async cancelBooking(
+        cancledByGuest: boolean,
+        paymentIntentId: string,
+        bookedRoomId?: string,
+        cancelQuantity?: number,
+        tabId?: string
+    ): Promise<any> {
+        const payment = await this.paymentService.findByPaymentIntentId(paymentIntentId);
+        if (!payment) {
+            throw new NotFoundException('Payment not found for payment intent id: ' + paymentIntentId);
+        }
+
+        const metadata = {
+            bookedRoomId: bookedRoomId ?? '',
+            cancelQuantity: cancelQuantity ?? 0,
+            cancelingParty: cancledByGuest ? 'guest' : 'host',
+            cancelingUserId: 'temp-user',
+            cancelingTabId: tabId as any
+        };
+
+        if (payment.paymentStatus === PaymentStatuses.AUTHORIZED) {
+            // Bookings marked canceled by payment intent canceled webhook
+            await this.addPaymentIntentMetadata(paymentIntentId, metadata);
+            const stripeResponse = await this.releaseHold(paymentIntentId);
+            return stripeResponse;
+        } else if (payment.paymentStatus === PaymentStatuses.CAPTURED) {
+            // full cancels use no amount which refunds the whole remaining amount by default
+            let amount: number | undefined = undefined;
+            if (bookedRoomId) {
+                const bookedRoom = await this.bookingService.findOneBookedRoom(bookedRoomId);
+                if (!bookedRoom) {
+                    throw new NotFoundException('No booked room found for booked room id: ' + bookedRoomId);
+                }
+                if (cancelQuantity && cancelQuantity > (bookedRoom.roomQuantity - bookedRoom.canceledQuantity)) {
+                    throw new BadRequestException('Quantity requested for cancelation is more than the quantity available to cancel: ' +
+                        `requested: ${cancelQuantity} & available: ${bookedRoom.roomQuantity - bookedRoom.canceledQuantity}`
+                    )
+                }
+                amount = calcluateBookedRoomSubTotal(bookedRoom, cancelQuantity);
+            }
+            // TODO -- bookings mark canceled (or partial cancel) in charge.refunded webhook
+            const stripeResponse = await this.stripe.refunds.create({
+                payment_intent: paymentIntentId,
+                reason: 'requested_by_customer',
+                metadata,
+                amount
+            });
+            return stripeResponse;
+        }
+        else {
+            throw new BadRequestException('Payment is not in a refundable status.');
+        }
     }
 
 }

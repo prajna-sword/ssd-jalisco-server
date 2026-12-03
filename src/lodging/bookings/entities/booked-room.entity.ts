@@ -1,5 +1,6 @@
-import { Booking } from 'src/lodging/bookings/entities/booking.entity';
+import * as bookingModule from 'src/lodging/bookings/entities/booking.entity';
 import { Room } from 'src/lodging/rooms/entities/room.entity';
+import * as typeorm from 'typeorm';
 import {
     Column,
     CreateDateColumn,
@@ -15,9 +16,9 @@ export class BookedRoom {
     @PrimaryGeneratedColumn('identity', { type: 'bigint', name: 'booked_room_id' })
     bookedRoomId: string;
 
-    @ManyToOne(() => Booking, (booking) => booking.bookedRooms)
+    @ManyToOne(() => bookingModule.Booking, (booking) => booking.bookedRooms)
     @JoinColumn({ name: 'booking_id', referencedColumnName: 'bookingId' })
-    booking: Booking;
+    booking: typeorm.Relation<bookingModule.Booking>;
 
     @Column({ type: 'bigint', name: 'booking_id' })
     bookingId: string;
@@ -91,6 +92,12 @@ export class BookedRoom {
 
     @Column({ type: 'boolean', name: 'is_canceled', default: false })
     isCanceled: boolean;
+
+    @Column({ type: 'int', name: 'canceled_quantity' })
+    canceledQuantity: number;
+
+    @Column({ type: 'text', name: 'canceling_party', nullable: true })
+    cancelingParty: boolean;
 
     @Column({
         type: 'timestamptz',
