@@ -515,6 +515,15 @@ export class StripeWebhooksService {
                 await bookingRepo.save(payment.booking);
             }
         }
+
+        const tabId = pi.metadata.tabId;
+        const userId = pi.metadata.userId;
+        if (userId && tabId) {
+            await this.sseService.sendToTab(userId, tabId, {
+                paymentIntentId: pi.id,
+                status: PaymentStatuses.CAPTURED
+            });
+        }
     }
 
     async handlePaymentIntentCancel(event: Stripe.Event, queryRunner: any): Promise<void> {
@@ -718,6 +727,13 @@ export class StripeWebhooksService {
             })
 
             await bookedRoomRepo.save(updatedRooms);
+        }
+
+        if (cancelingUserId && cancelingTabId) {
+            await this.sseService.sendToTab(cancelingUserId, cancelingTabId, {
+                paymentIntentId: paymentIntentId,
+                status: PaymentStatuses.REFUNDED
+            });
         }
     }
 

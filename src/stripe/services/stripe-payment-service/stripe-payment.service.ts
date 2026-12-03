@@ -167,8 +167,9 @@ export class StripePaymentService {
         await this.addPaymentIntentMetadata(
             paymentIntentId,
             {
-                tabId,
-                userId: 'temp-user'
+                cancelingTabId: tabId,
+                cancelingUserId: 'temp-user',
+                cancelingParty: 'host'
             });
         return this.stripe.paymentIntents.cancel(paymentIntentId);
     }
