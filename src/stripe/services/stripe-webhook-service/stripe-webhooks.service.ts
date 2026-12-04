@@ -379,15 +379,25 @@ export class StripeWebhooksService {
 
     async handleCheckoutSessionCompleted(event: Stripe.Event, queryRunner: any): Promise<void> {
         const session: Stripe.Checkout.Session = event.data.object as Stripe.Checkout.Session;
+        const userId = session.metadata?.userId;
+        const tabId = session.metadata?.tabId;
+        const checkoutSessionId: string = session.id; // "cs_..."
 
         // 1. Check if the payment actually succeeded
         if (session.payment_status !== 'paid') {
             // e.g., 'unpaid' (waiting on OXXO/SPEI) or 'no_payment_required'
             // TOOD -- insert pending record if async methods enabled
+            if (session.payment_status === 'no_payment_required') {
+                if (userId && tabId) {
+                    await this.sseService.sendToTab(userId, tabId, {
+                        checkoutSessionId,
+                        status: PaymentStatuses.COMPLETE
+                    });
+                }
+            }
             return;
         }
 
-        const checkoutSessionId: string = session.id; // "cs_..."
         const paymentIntentId: string | null =
             typeof session.payment_intent === 'string'
                 ? session.payment_intent
@@ -396,24 +406,25 @@ export class StripeWebhooksService {
         let amountInPesos: string = (amountTotal / 100) as any;
         const paymentRepo: Repository<Payment> = queryRunner.manager.getRepository(Payment);
 
-        const userId = session.metadata?.userId;
-        const tabId = session.metadata?.tabId;
         const clientPageId = session.metadata?.clientPageId;
         const paymentType = session.metadata?.paymentType;
 
+        // TODO -- commission on these?
         await paymentRepo.save({
-            paymentType: paymentType as any,
+            paymentType: PaymentTypes.CUSTOMER_PURCHASE,
             clientPageId: clientPageId as any,
             intentAmount: amountInPesos,
+            capturedAmount: amountInPesos,
+            netClientAmount: amountInPesos,
             paymentIntentId: paymentIntentId as any,
             checkoutSessionId: checkoutSessionId as any,
-            paymentStatus: PaymentStatuses.COMPLETE
+            paymentStatus: PaymentStatuses.CAPTURED
         });
 
         if (userId && tabId) {
             await this.sseService.sendToTab(userId, tabId, {
                 checkoutSessionId,
-                status: PaymentStatuses.COMPLETE
+                status: PaymentStatuses.CAPTURED
             });
         }
     }
